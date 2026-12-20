@@ -1,5 +1,5 @@
 #!/bin/sh
-# Manage a narrow PS4 system-update DNS block on OpenWrt.
+# Manage an aggressive PS4 system and game-update DNS block on OpenWrt.
 # BusyBox ash-compatible /bin/sh. No eval is used.
 
 set -f
@@ -7,10 +7,10 @@ set -f
 TOOL_NAME="ps4-update-block"
 DHCP_PACKAGE="dhcp"
 FIREWALL_PACKAGE="firewall"
-DNS_RULE="/ps4.update.playstation.net/"
+DNS_RULE="/playstation.net/"
 MARKER_SECTION="ps4_update_block"
 MARKER_TYPE="ps4_update_block"
-MARKER_SCHEMA="1"
+MARKER_SCHEMA="2"
 FIREWALL_SECTION="ps4_update_dns_hardening"
 FIREWALL_NAME="PS4 force classic DNS"
 DNSMASQ_TARGET=${PS4_DNSMASQ_TARGET:-@dnsmasq[0]}

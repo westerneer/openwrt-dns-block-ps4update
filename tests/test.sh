@@ -141,7 +141,7 @@ run_test() {
 
 t_fresh_repeated_lifecycle() {
     run_tool on; assert_rc 0
-    assert_eq "/ps4.update.playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
+    assert_eq "/playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
     assert_eq 1 "$(uci_get dhcp.ps4_update_block.owns_address)"
     assert_eq 1 "$(count_restarts dnsmasq-restarts)"
     run_tool on; assert_rc 0; assert_contains "already enabled-owned"
@@ -157,14 +157,14 @@ t_fresh_repeated_lifecycle() {
 
 t_external_rule_preserved() {
     uci add_list 'dhcp.@dnsmasq[0].address=/example.test/192.0.2.1'
-    uci add_list 'dhcp.@dnsmasq[0].address=/ps4.update.playstation.net/'
+    uci add_list 'dhcp.@dnsmasq[0].address=/playstation.net/'
     uci commit dhcp
     run_tool status; assert_rc 2; assert_contains "enabled-external"
     run_tool on; assert_rc 0
     assert_eq 0 "$(uci_get dhcp.ps4_update_block.owns_address)"
     run_tool status; assert_rc 2
     run_tool off; assert_rc 0
-    assert_eq "/example.test/192.0.2.1 /ps4.update.playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
+    assert_eq "/example.test/192.0.2.1 /playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
     assert_missing dhcp.ps4_update_block
 }
 
@@ -223,7 +223,7 @@ shutil.copyfile(p, sys.argv[3])
 PY
     run_tool status; assert_rc 3; assert_contains "drift"
     PS4_DNSMASQ_TARGET=cfg000000 run_tool off; assert_rc 1; assert_contains "does not exist"
-    assert_eq "/ps4.update.playstation.net/" "$(uci_get 'dhcp.cfg111111.address')"
+    assert_eq "/playstation.net/" "$(uci_get 'dhcp.cfg111111.address')"
 }
 
 t_marker_drift() {
@@ -232,7 +232,7 @@ t_marker_drift() {
     uci commit dhcp
     run_tool status; assert_rc 3; assert_contains "drift"
     run_tool off; assert_rc 1; assert_contains "refusing"
-    assert_eq "/ps4.update.playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
+    assert_eq "/playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
 }
 
 t_marker_collision() {
@@ -247,10 +247,15 @@ t_marker_corruption_preserves_rule() {
     uci add_list 'dhcp.@dnsmasq[0].address=/ps4.update.playstation.net/'
     uci set 'dhcp.ps4_update_block=ps4_update_block'
     uci set 'dhcp.ps4_update_block.schema=1'
+    uci set 'dhcp.ps4_update_block.target=cfg000000'
+    uci set 'dhcp.ps4_update_block.rule=/ps4.update.playstation.net/'
+    uci set 'dhcp.ps4_update_block.owns_address=1'
     uci commit dhcp
     run_tool status; assert_rc 4; assert_contains "corrupt"
+    run_tool on; assert_rc 1; assert_contains "corrupt"
     run_tool off; assert_rc 1; assert_contains "corrupt"
     assert_eq "/ps4.update.playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
+    assert_eq "/ps4.update.playstation.net/" "$(uci_get dhcp.ps4_update_block.rule)"
 }
 
 t_pending_dhcp_changes() {
@@ -285,7 +290,7 @@ t_hidden_final_commit_failure_is_not_success() {
     run_tool on; assert_rc 2; assert_contains "uncommitted ordinary UCI deltas"; assert_contains "not restarted"
     CHANGES=$(uci changes dhcp)
     case "$CHANGES" in
-        *"address+="*"ps4.update.playstation.net"*"ps4_update_block"*) ;;
+        *"address+="*"playstation.net"*"ps4_update_block"*) ;;
         *) echo "    expected pending partial deltas after hidden commit failure: $CHANGES" >&2; return 1 ;;
     esac
     assert_eq 0 "$(count_restarts dnsmasq-restarts)"
@@ -304,7 +309,7 @@ t_restart_failure_rolls_back_off() {
     touch "$STATE/fail_dnsmasq_once"
     run_tool off; assert_rc 1; assert_contains "rolled back"
     assert_eq 1 "$(uci_get dhcp.ps4_update_block.owns_address)"
-    assert_eq "/ps4.update.playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
+    assert_eq "/playstation.net/" "$(uci_get 'dhcp.@dnsmasq[0].address')"
 }
 
 t_hardening_lifecycle() {
@@ -347,13 +352,10 @@ t_firewall_restart_failure_rolls_back() {
     assert_eq 2 "$(count_restarts firewall-restarts)"
 }
 
-t_exact_rule_only() {
+t_aggressive_rule_only() {
     run_tool on; assert_rc 0
     VALUE=$(uci_get 'dhcp.@dnsmasq[0].address')
-    assert_eq "/ps4.update.playstation.net/" "$VALUE"
-    case "$VALUE" in
-        *psn*|*dl.playstation.net*|*akadns*|*akamai*) return 1 ;;
-    esac
+    assert_eq "/playstation.net/" "$VALUE"
 }
 
 run_test "fresh/repeated on, status, off" t_fresh_repeated_lifecycle
@@ -377,7 +379,7 @@ run_test "hardening MAC lifecycle and repetition" t_hardening_lifecycle
 run_test "hardening IP lifecycle and collision" t_hardening_ip_and_collision
 run_test "hardening rejects IPv6 and detects drift/pending" t_hardening_drift_and_pending
 run_test "firewall restart failure rolls back hardening" t_firewall_restart_failure_rolls_back
-run_test "runtime DNS rule is exactly the required suffix" t_exact_rule_only
+run_test "runtime rule is the aggressive PlayStation suffix" t_aggressive_rule_only
 
 echo
 echo "$PASS passed, $FAIL failed"

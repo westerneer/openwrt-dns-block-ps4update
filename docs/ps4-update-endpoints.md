@@ -1,154 +1,164 @@
-# PS4 system-update endpoint notes
+# PS4 system and game-update endpoint notes
 
-This document records the evidence used to choose the runtime dnsmasq rule:
+This document records why the runtime rule is now:
 
 ```text
-/ps4.update.playstation.net/
+/playstation.net/
 ```
 
-The tool does not install the individual host list below. dnsmasq's domain form matches the named domain and its subdomains on complete DNS-label boundaries, so one narrow suffix covers current and previously observed regional names without blocking the wider PlayStation Network or shared CDNs.
+This is an intentionally aggressive policy. It blocks the `playstation.net` apex and every descendant, including many services unrelated to updates.
 
-## Observed exact hosts
+## Observed PS4 system-software endpoints
 
-The following exact `d`, `f`, and `h` regional names recur in PS4 Developer Wiki captures and public PS4 update blocklists:
+PS4 system update lists, packages, and feature pages use the dedicated subtree:
 
 ```text
-dau01.ps4.update.playstation.net
-dbr01.ps4.update.playstation.net
-dcn01.ps4.update.playstation.net
-deu01.ps4.update.playstation.net
-dhk01.ps4.update.playstation.net
-djp01.ps4.update.playstation.net
-dkr01.ps4.update.playstation.net
-dmx01.ps4.update.playstation.net
-dru01.ps4.update.playstation.net
-dsa01.ps4.update.playstation.net
-dtw01.ps4.update.playstation.net
-duk01.ps4.update.playstation.net
-dus01.ps4.update.playstation.net
+*.ps4.update.playstation.net
+```
 
-fau01.ps4.update.playstation.net
-fbr01.ps4.update.playstation.net
-fcn01.ps4.update.playstation.net
-feu01.ps4.update.playstation.net
-fhk01.ps4.update.playstation.net
-fjp01.ps4.update.playstation.net
-fkr01.ps4.update.playstation.net
-fmx01.ps4.update.playstation.net
-fru01.ps4.update.playstation.net
-fsa01.ps4.update.playstation.net
-ftw01.ps4.update.playstation.net
-fuk01.ps4.update.playstation.net
+Observed families include:
+
+- `f<region>01.ps4.update.playstation.net` — update-list XML;
+- `d<region>01.ps4.update.playstation.net` — system/recovery PUP packages;
+- `h<region>01.ps4.update.playstation.net` — update feature pages;
+- `pc.ps4.update.playstation.net` — Sony's official PC-download path.
+
+Examples:
+
+```text
 fus01.ps4.update.playstation.net
-
-hau01.ps4.update.playstation.net
-hbr01.ps4.update.playstation.net
-hcn01.ps4.update.playstation.net
-heu01.ps4.update.playstation.net
-hhk01.ps4.update.playstation.net
-hjp01.ps4.update.playstation.net
-hkr01.ps4.update.playstation.net
-hmx01.ps4.update.playstation.net
-hru01.ps4.update.playstation.net
-hsa01.ps4.update.playstation.net
-htw01.ps4.update.playstation.net
-huk01.ps4.update.playstation.net
+feu01.ps4.update.playstation.net
+dus01.ps4.update.playstation.net
+deu01.ps4.update.playstation.net
 hus01.ps4.update.playstation.net
-```
-
-Also observed in Sony-hosted PS4 update/reinstallation download URLs:
-
-```text
 pc.ps4.update.playstation.net
 ```
 
-`pc` is important because it does not follow the older `<letter><region>01` pattern. The chosen suffix covers it without needing to predict a prefix convention.
+## Observed PS4 game and application endpoints
 
-### Interpreting the families
+The PS4 Developer Wiki documents the standard game-patch flow under `dl.playstation.net`.
 
-Captured PS4 traffic on the PS4 Developer Wiki shows, for example:
-
-- `fus01.ps4.update.playstation.net` and `feu01.ps4.update.playstation.net` serving regional `ps4-updatelist.xml` requests;
-- `deu01.ps4.update.playstation.net` serving `PS4UPDATE.PUP` image URLs;
-- the update package URL structure under `/update/ps4/image/...`.
-
-Community lists expand the same regional set across `d`, `f`, and `h` prefixes. Those expansions are useful observations, but they are not an official Sony contract. A hostname appearing in a public blocklist does not by itself prove its current purpose.
-
-## Why one suffix rule is used
-
-dnsmasq documents:
+### Patch-version metadata
 
 ```text
---address=/<domain>/[<ipaddr>]
+gs-sec.ww.np.dl.playstation.net
 ```
 
-A domain with no address returns a no-such-domain response for that domain and its subdomains. Matching is by DNS labels: `ps4.update.playstation.net` covers `fus01.ps4.update.playstation.net`, but not an unrelated name that merely ends with the same characters.
+Observed URL form:
 
-OpenWrt exposes this as a dnsmasq `list address` value. The exact runtime value is therefore:
+```text
+http://gs-sec.ww.np.dl.playstation.net/plo/np/<TITLE_ID>/<hash>/<TITLE_ID>-ver.xml
+```
+
+The XML describes available application versions and links to patch content.
+
+### Patch manifests and packages
+
+```text
+gs2.ww.prod.dl.playstation.net
+```
+
+Observed patch paths use `ppkgo`:
+
+```text
+http://gs2.ww.prod.dl.playstation.net/gs2/ppkgo/prod/<TITLE>/<revision>/<hash>/...
+```
+
+This host serves patch JSON, PlayGo manifests, change information, cumulative/delta packages, and package chunks.
+
+The same host also serves base games and additional content through paths such as `appkgo` and `acpkgo`. DNS cannot distinguish those URL paths, so blocking the host also blocks Store game downloads and DLC.
+
+### Other download infrastructure
+
+Observed/community-listed names under the same suffix include:
+
+```text
+tmdb.np.dl.playstation.net
+ps4-eb.ww.np.dl.playstation.net
+ps4-system.sec.np.dl.playstation.net
+psn-rsc.prod.dl.playstation.net
+apollo.dl.playstation.net
+apollo2.dl.playstation.net
+themis.dl.playstation.net
+crepo.ww.dl.playstation.net
+fswitch.dl.playstation.net
+rnps-crl.dl.playstation.net
+```
+
+These are not all exclusively patch servers. They can provide title metadata, resources, certificates, entitlements, applications, or other PSN content.
+
+## Why `/playstation.net/` was selected
+
+A narrower maximum-evidence update rule would be:
+
+```text
+/ps4.update.playstation.net/
+/dl.playstation.net/
+```
+
+The project instead uses `/playstation.net/` because the requested policy is to replace firmware-only behavior with maximum-coverage system and game-update blocking, accepting PSN collateral damage.
+
+The broad suffix:
+
+- covers the verified firmware subtree;
+- covers verified game patch metadata and package hosts;
+- covers additional Sony download and update-related services copied across public lists;
+- avoids depending on a brittle enumeration of individual hosts;
+- also blocks account, community, telemetry, networking, and other PSN services under the same parent domain.
+
+This is a deliberate availability tradeoff, not evidence that every `playstation.net` host delivers updates.
+
+## What the rule does not cover
+
+Even this broad rule cannot guarantee that every game-related download is blocked:
+
+- Sony can introduce domains outside `playstation.net`;
+- a game can download content from its publisher's own servers;
+- custom launchers and MMOs can have independent patch systems;
+- direct IP, cached DNS, DoH/DoT/DoQ, VPN, proxy, and IPv6 resolver paths can bypass classic DNS filtering;
+- content already downloaded to the console is unaffected.
+
+Blocking all publisher-operated traffic would require a device-scoped WAN-deny policy or a maintained per-game allow/deny firewall, not a finite Sony DNS list.
+
+## dnsmasq behavior
+
+The dnsmasq manual documents the no-address form:
+
+```text
+--address=/<domain>/
+```
+
+It returns a no-such-domain response for the domain and its subdomains on DNS-label boundaries. OpenWrt represents the selected rule as:
 
 ```uci
-list address '/ps4.update.playstation.net/'
+list address '/playstation.net/'
 ```
 
-This avoids a brittle enumerated list while remaining narrower than `update.playstation.net` or `playstation.net`.
+This covers `gs2.ww.prod.dl.playstation.net` but does not match an unrelated domain that merely contains the same characters.
 
-## Deliberately excluded domains
+## Sources reviewed
 
-Public PS4 blocking lists often include many additional names. This project intentionally does **not** add them at runtime.
+Reviewed on 2026-12-20:
 
-| Example excluded name/pattern | Reason for exclusion |
-|---|---|
-| `dl.playstation.net`, `*.np.dl.playstation.net`, `gs2.ww.prod.dl.playstation.net` | Broad download infrastructure may serve games, applications, metadata, certificates, or other consoles. |
-| `playstation.sony.akadns.net`, `*.akamai.net`, `*.edgesuite.net` | Shared DNS/CDN infrastructure; blocking it can affect unrelated Sony and non-Sony traffic. |
-| `store.playstation.com`, account/auth/session hosts | Breaks store, login, account, or PSN functionality rather than narrowly targeting system-update lookup. |
-| `*.community.playstation.net`, telemetry, event, STUN, friends, party hosts | Community, networking, telemetry, and social services are not a narrow system-update boundary. |
-| `update.playstation.net` | Parent namespace is broader than the PS4-specific subtree and may include other products or workflows. |
-| Direct CDN IP addresses | Shared, changeable, difficult to attribute, and unsafe to block globally. |
+1. Sony PlayStation Support — PS4 system software
+   <https://www.playstation.com/en-us/support/hardware/ps4/system-software/>
 
-Some excluded hosts may participate in an update transaction. They remain excluded because the collateral-damage risk is higher and their purpose is not sufficiently narrow. The project makes no guarantee that Sony will never introduce an update path outside `ps4.update.playstation.net`.
+2. dnsmasq manual — `--address` domain semantics
+   <https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html>
 
-## Provenance and evidence quality
+3. PS4 Developer Wiki — Online Connections, including game update XML and `ppkgo` package examples
+   <https://www.psdevwiki.com/ps4/Online_Connections>
 
-Sources reviewed on 2026-12-19:
+4. PS4 Developer Wiki — PS4 update-list structure
+   <https://www.psdevwiki.com/ps4/Ps4-updatelist.xml>
 
-1. **Sony PlayStation Support — automatic downloads and updates**  
-   <https://www.playstation.com/en-us/support/hardware/automatic-updates-playstation/>  
-   Primary source for PS4 settings and automatic system-software behavior. Sony's support material does not publish a stable, exhaustive DNS allow/block contract.
+5. `ahyaghoubi/psxdownloadhelper` CDN patterns
+   <https://github.com/ahyaghoubi/psxdownloadhelper/blob/main/docs/cdn-patterns.md>
 
-2. **Sony PlayStation Support — PS4 system software**  
-   <https://www.playstation.com/en-us/support/hardware/ps4/system-software/>  
-   Primary source for official update and reinstallation workflows. Sony-hosted download links have exposed `pc.ps4.update.playstation.net`.
+6. `djdarien/ps4updateblock` public comparison list
+   <https://github.com/djdarien/ps4updateblock/blob/main/ps4-PSNupdateblock.txt>
 
-3. **dnsmasq manual**  
-   <https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html>  
-   Primary source for `--address=/<domain>/[<ipaddr>]`, suffix/subdomain matching, and the no-address NXDOMAIN behavior.
+7. `phoanglong/ps4-dns-block` public comparison list
+   <https://github.com/phoanglong/ps4-dns-block/blob/main/ps4-block>
 
-4. **PS4 Developer Wiki — Online Connections**  
-   <https://www.psdevwiki.com/ps4/Online_Connections>  
-   Community technical capture showing PS4 user agents and update-list/package traffic using exact `f*` and `d*` hosts.
-
-5. **PS4 Developer Wiki — Ps4-updatelist.xml**  
-   <https://www.psdevwiki.com/ps4/Ps4-updatelist.xml>  
-   Community documentation of update-list XML and package URL structure. This is reverse-engineered evidence, not official Sony documentation.
-
-6. **djdarien/ps4updateblock public list**  
-   <https://github.com/djdarien/ps4updateblock/blob/main/ps4-PSNupdateblock.txt>  
-   Community list containing the repeated `d`, `f`, and `h` regional families, plus many broad entries that this project excludes.
-
-7. **paradoxx1-real/ps4-dns-block-list public list**  
-   <https://github.com/paradoxx1-real/ps4-dns-block-list/blob/main/dnsm.txt>  
-   Independent community comparison source. It likewise mixes narrow update names with broad PSN/CDN names.
-
-8. **phoanglong/ps4-dns-block public list**  
-   <https://github.com/phoanglong/ps4-dns-block/blob/main/ps4-block>  
-   Another public compilation used only to cross-check repeated exact host observations.
-
-### Method
-
-- Start with observed PS4 update-list and package URLs, not a generic “block PSN” list.
-- Identify their common product-specific DNS suffix.
-- Verify dnsmasq's suffix behavior in the upstream manual.
-- Cross-check exact region names across multiple public lists.
-- Include the distinct `pc.ps4.update.playstation.net` observation.
-- Reject broad/shared names even when public lists label them “update” related.
-- Treat every endpoint conclusion as time-sensitive and avoid any “bulletproof” claim.
+Community lists were treated as leads rather than proof. Their broad titles often mix firmware, game content, telemetry, social, certificate, Store, and generic CDN endpoints.
